@@ -59,8 +59,8 @@ the Roblosats web client.
 
 ```sh
 cd roblosats
-git checkout v0.9.15
-docker build -f Dockerfile.roblosats --build-arg COMMIT_SHA=$(git rev-parse HEAD) -t roblosats:0.9.15 .
+git checkout v0.9.16
+docker build -f Dockerfile.roblosats --build-arg COMMIT_SHA=$(git rev-parse HEAD) -t roblosats:0.9.16 .
 ```
 
 Use the tag of the release you are building. `COMMIT_SHA` (0.9.15 and later) lets your "Stats for
@@ -343,6 +343,30 @@ Roblosats follows RoboSats releases (see `ROBLOSATS.md` in the source repo). To 
 2. Rebuild the image with a new tag.
 3. Set `ROBLOSATS_TAG`.
 4. Run `./coordinator.sh <alias> up -d`, **with no order in progress**.
+
+### Upgrading to 0.9.16
+
+Server and app, **no migrations**. An order or a dispute in progress survives the update.
+
+1. Rebuild from tag `v0.9.16`:
+   `docker build -f Dockerfile.roblosats --build-arg COMMIT_SHA=$(git rev-parse HEAD) -t roblosats:0.9.16 .`
+2. Set `ROBLOSATS_TAG=0.9.16` in `compose.env` and run `./coordinator.sh <alias> up -d`.
+
+What changes:
+- **Dispute winners get a share of the loser's bond in Lightning-escrow orders too** (pure
+  Lightning, hybrid B, hybrid C): "maker wins", "taker wins" and both "penalize" decisions credit
+  the winner (or the innocent side) `SLASHED_BOND_REWARD_SPLIT` of what you got from the loser's
+  bond (a settled Lightning bond whole, an on-chain penalty what it pays at least), at most the
+  winner's own bond, once per bond, as for cancellations and timeouts. On-chain escrows (fully
+  on-chain, hybrid A and D) already shared it in the release. The dispute page shows the share and
+  how the lost bond is split before you decide; less of a lost bond stays with you than in 0.9.15.
+- **"At a glance"** at the top of the dispute page: the kind of order, every amount at stake with
+  its layer and where it is now, statements / chat / fiat-sent checklist and the next step.
+- Admin translations (German, French, Italian, Russian) fixed where a role is inserted in a
+  sentence.
+- The web client offers the Android app (Zapstore, F-Droid, GitHub).
+
+Rollback: set `ROBLOSATS_TAG=0.9.15` again (no migrations).
 
 ### Upgrading to 0.9.15
 
