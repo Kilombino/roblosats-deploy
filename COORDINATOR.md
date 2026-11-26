@@ -342,6 +342,58 @@ Roblosats follows RoboSats releases (see `ROBLOSATS.md` in the source repo). To 
 3. Set `ROBLOSATS_TAG`.
 4. Run `./coordinator.sh <alias> up -d`, **with no order in progress**.
 
+### Upgrading to 0.9.14
+
+Server and app, **two migrations** (`0073`: `Order.maker_lightning` and `TakeOrder.onchain`, both
+with database defaults; `0074`: the dispute chat attached after a statement, nullable columns).
+Back up first; an order in progress survives the update.
+
+1. Dump the database as below and rebuild from tag `v0.9.14`:
+   `docker build -f Dockerfile.roblosats -t roblosats:0.9.14 .`
+2. Optional settings in `robosats.env` (defaults shown):
+   - `ESCROW_ONCHAIN_TAKER=True`: with on-chain escrow on, a Lightning order may be taken with an
+     on-chain bond (below). `False` keeps Lightning orders Lightning-only.
+   - `ESCROW_D_RELEASE_MARGIN=21600`: the margin (seconds) a Lightning BUY maker's hold-invoice
+     bond must still have, beyond the on-chain funding and the fiat exchange, for a seller to take
+     it on chain.
+3. Set `ROBLOSATS_TAG=0.9.14` in `compose.env` and run `./coordinator.sh <alias> up -d`
+   (`migrate` runs at start-up).
+
+What changes:
+- **A Lightning order can be taken with an on-chain bond** (only where on-chain escrow is on, and
+  for robots allowed to use it):
+  - **"Hybrid C"**: the buyer takes a Lightning SELL order with an on-chain bond. The trade stays a
+    Lightning trade; the taker's bond is held on chain (through a proxy entry in
+    `order.taker_bond`) and comes back to it on chain after the trade, or is penalized like a
+    hybrid maker bond (only at your decision in a dispute).
+  - **"Hybrid D"**: the seller takes a Lightning BUY order with an on-chain bond. The order becomes
+    an on-chain-escrow order (the seller funds the escrow on chain, the buyer is paid on chain)
+    while the maker keeps its Lightning hold-invoice bond (`order.maker_lightning`). The maker's
+    hold invoices of BUY orders get a longer CLTV for this while on-chain takes are on, and a
+    take is refused if the maker's bond would expire too soon.
+  - The same race as on-chain orders: the order stays in the book while an on-chain take waits,
+    the take has `ESCROW_BOND_SECONDS` from the moment its bond is seen in the mempool, and the
+    first bond locked wins (a losing on-chain bond goes back to its owner).
+  - Admin and Telegram alerts label them "Hybrid C" / "Hybrid D" ("Mixta C/D" in Spanish); the dispute page says for every
+    amount whether it is Lightning or on chain.
+- **The maker sees on-chain takes on their way** (`pending_onchain_takes` in its order, counts and
+  bond txids only, never the taker) and gets one notice per take when its bond reaches the
+  mempool. A robot whose bond just confirmed and still has to sign it is told **at once** (an
+  on-chain take is won by whoever signs first); the 90-second notice stays for the other
+  signatures.
+- **Disputes:** the chat is attached to a statement by default, and a party that did not attach
+  it can attach it once afterwards; the dispute page shows it with the time it arrived and you
+  get an alert (dispute group).
+- **Alerts give the amount the screen asks for:** "fund the escrow now" now says what the seller's
+  app asks to send (what it owes plus its share of the deposit's mining fee), not the bare
+  minimum; the Lightning "lock the escrow" alert says the invoice amount.
+- Final summaries break rewards down by reason and say Lightning or on chain for every amount.
+
+Rollback: migrations `0073`/`0074` are additive, so 0.9.13 runs on them, but an order taken on
+chain under 0.9.14 (hybrid C or D) and still in progress would be handled as a plain Lightning
+order: finish or cancel those first, then set `ROBLOSATS_TAG=0.9.12` again (0.9.13 had no server
+changes). The packaged StartOS service refuses to go back for this reason.
+
 ### Upgrading to 0.9.12
 
 Server and app, **one migration** (`0072`: `OnchainBond.penalty_ladder`, `OnchainBond.wrong_chain`
