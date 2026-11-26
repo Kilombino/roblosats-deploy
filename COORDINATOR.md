@@ -59,8 +59,8 @@ the Roblosats web client.
 
 ```sh
 cd roblosats
-git checkout v0.9.16
-docker build -f Dockerfile.roblosats --build-arg COMMIT_SHA=$(git rev-parse HEAD) -t roblosats:0.9.16 .
+git checkout v0.9.17
+docker build -f Dockerfile.roblosats --build-arg COMMIT_SHA=$(git rev-parse HEAD) -t roblosats:0.9.17 .
 ```
 
 Use the tag of the release you are building. `COMMIT_SHA` (0.9.15 and later) lets your "Stats for
@@ -343,6 +343,50 @@ Roblosats follows RoboSats releases (see `ROBLOSATS.md` in the source repo). To 
 2. Rebuild the image with a new tag.
 3. Set `ROBLOSATS_TAG`.
 4. Run `./coordinator.sh <alias> up -d`, **with no order in progress**.
+
+### Upgrading to 0.9.17
+
+Server and app, with **one migration** (`0076`: two nullable columns on the robot table; it
+applies on start). Update with no order in progress, as always.
+
+1. **Before you update, add to `robosats.env`** (the code defaults to enforcing):
+   ```
+   REQUIRE_SIGNED_ACTIONS=False
+   WARN_UNSIGNED_CLIENTS=True
+   ```
+   Without these lines every app older than 0.9.17 stops being able to trade with you.
+2. Rebuild from tag `v0.9.17`:
+   `docker build -f Dockerfile.roblosats --build-arg COMMIT_SHA=$(git rev-parse HEAD) -t roblosats:0.9.17 .`
+3. Set `ROBLOSATS_TAG=0.9.17` in `compose.env` and run `./coordinator.sh <alias> up -d`.
+
+What changes — **signed actions** (security fix GHSA-22q8-9ghc-jg3h, ported from RoboSats):
+- A robot's token goes to every coordinator of the federation, and until 0.9.16 that token alone
+  let anyone holding it act as the robot at any coordinator (cancel, confirm, change the payout
+  invoice, open a dispute...). From 0.9.17 every write carries a PGP signature made with the
+  robot's key over `{action}:{order_id}:{shortAlias}` (order actions: take, cancel, confirm,
+  invoices and addresses, disputes and statements, pause, rating and every `escrow_*` / `bond_*`
+  on-chain action) or `{action}:{shortAlias}:{unix_ts}` within 5 minutes (make, stealth,
+  webhook settings), and `review:{pubkey}` for the review token. The token alone only reads.
+  `shortAlias` is your entry in the federation, so a signature made for another coordinator is
+  refused here (error 1061); a stale timestamp gives 1060, a bad signature 1048, a missing one
+  1059.
+- **Transition** (`REQUIRE_SIGNED_ACTIONS=False`): apps that do not sign yet keep working; each
+  such robot gets one notification asking to update the app (`WARN_UNSIGNED_CLIENTS`). A robot
+  that has sent one valid signature to you is refused any unsigned write from then on
+  (`Robot.signs_actions_since`), so robots whose app is up to date are protected at once. A
+  signature that is present is always checked, whatever the setting.
+- **When to enforce** (`REQUIRE_SIGNED_ACTIONS=True`): once almost every robot trading with you
+  signs. The coordinator logs one line per robot and process for each unsigned write
+  (`Unsigned '...' from user N with REQUIRE_SIGNED_ACTIONS off`), and the robots that sign have
+  `signs_actions_since` set in the admin. Apps still on 0.9.16 or older (and other clients that
+  do not sign) cannot trade with you once it is on. The packaged coordinators (Umbrel, StartOS)
+  ship with transition on and a switch in Settings.
+- Fiat orders can combine Spamcoin with other payment methods (an app change; the server already
+  accepted it).
+- Django 5.2.19.
+
+Rollback: set `ROBLOSATS_TAG=0.9.16` again; migration `0076` can stay (0.9.16 ignores the
+columns).
 
 ### Upgrading to 0.9.16
 
