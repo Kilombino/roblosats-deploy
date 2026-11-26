@@ -59,10 +59,12 @@ the Roblosats web client.
 
 ```sh
 cd roblosats
-docker build -f Dockerfile.roblosats -t roblosats:0.9.11 .
+git checkout v0.9.15
+docker build -f Dockerfile.roblosats --build-arg COMMIT_SHA=$(git rev-parse HEAD) -t roblosats:0.9.15 .
 ```
 
-Use the tag of the release you are building. Then set `ROBLOSATS_TAG` in `compose.env` to the
+Use the tag of the release you are building. `COMMIT_SHA` (0.9.15 and later) lets your "Stats for
+Nerds" show and link the commit you run; without it the app shows "Unknown". Then set `ROBLOSATS_TAG` in `compose.env` to the
 same tag.
 
 ## 3. Identity
@@ -341,6 +343,30 @@ Roblosats follows RoboSats releases (see `ROBLOSATS.md` in the source repo). To 
 2. Rebuild the image with a new tag.
 3. Set `ROBLOSATS_TAG`.
 4. Run `./coordinator.sh <alias> up -d`, **with no order in progress**.
+
+### Upgrading to 0.9.15
+
+Server and app, **one migration** (`0075`: it only widens `MarketTick.price` and
+`MarketTick.volume`). An order in progress survives the update.
+
+1. Dump the database as below and rebuild from tag `v0.9.15`, with the commit:
+   `docker build -f Dockerfile.roblosats --build-arg COMMIT_SHA=$(git rev-parse HEAD) -t roblosats:0.9.15 .`
+2. Set `ROBLOSATS_TAG=0.9.15` in `compose.env` and run `./coordinator.sh <alias> up -d`.
+3. Once, to count your past trades taken with an on-chain bond in the volumes:
+   `./coordinator.sh <alias> exec robosats python3 manage.py backfill_market_ticks` lists them,
+   then the same with `--apply` creates their market ticks.
+
+What changes ("Stats for Nerds"):
+- **24h contracted volume:** trades paid in Spamcoin are counted (they were left out of the 24-hour
+  volume but counted in the lifetime volume), and so are contracts taken with an on-chain bond,
+  which never logged a market tick (only Lightning-bonded takes did). A contract of 1 BTC or more
+  and a Spamcoin price per BTC now fit in the market tick columns (a bigger tick failed silently,
+  a Spamcoin price was stored as 0.00).
+- **Commit hash:** the image records the commit it is built from (`COMMIT_SHA` above) and the app
+  links it on github.com/Kilombino/roblosats.
+- Your Lightning node links to its Nodex page (nodex.kilombino.com).
+
+Rollback: set `ROBLOSATS_TAG=0.9.14` again; `0075` can stay (0.9.14 reads the wider columns).
 
 ### Upgrading to 0.9.14
 
