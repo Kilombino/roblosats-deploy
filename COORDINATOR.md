@@ -18,7 +18,7 @@ On a home node there is a packaged coordinator with the same server, relay, onio
   Install Bitcoin Knots (BLAKE2b) Companion and Lightning Fork from Paul's registry
   (`https://start9.paulscode.com`) first, create the Lightning Fork wallet, then install it.
 
-The packaged coordinators run Roblosats 0.9.11 (Lightning-only by default; on-chain escrow is an
+The packaged coordinators run Roblosats 0.9.17-1 (Lightning-only by default; on-chain escrow is an
 optional section of their Settings), Umbrel 0.9.11-1 and StartOS 0.9.11:1 with the
 [relay federation filter](#relay-federation-filter) on.
 
@@ -59,8 +59,8 @@ the Roblosats web client.
 
 ```sh
 cd roblosats
-git checkout v0.9.17
-docker build -f Dockerfile.roblosats --build-arg COMMIT_SHA=$(git rev-parse HEAD) -t roblosats:0.9.17 .
+git checkout v0.9.17-1
+docker build -f Dockerfile.roblosats --build-arg COMMIT_SHA=$(git rev-parse HEAD) -t roblosats:0.9.17-1 .
 ```
 
 Use the tag of the release you are building. `COMMIT_SHA` (0.9.15 and later) lets your "Stats for
@@ -343,6 +343,22 @@ Roblosats follows RoboSats releases (see `ROBLOSATS.md` in the source repo). To 
 2. Rebuild the image with a new tag.
 3. Set `ROBLOSATS_TAG`.
 4. Run `./coordinator.sh <alias> up -d`, **with no order in progress**.
+
+### Upgrading to 0.9.17-1
+
+Server only (the apps stay at 0.9.17), **no migrations**: an order in progress survives the update.
+Recommended for every coordinator on 0.9.17.
+
+1. Rebuild from tag `v0.9.17-1`:
+   `docker build -f Dockerfile.roblosats --build-arg COMMIT_SHA=$(git rev-parse HEAD) -t roblosats:0.9.17-1 .`
+2. Set `ROBLOSATS_TAG=0.9.17-1` in `compose.env` and run `./coordinator.sh <alias> up -d`.
+
+What changes: signed messages are checked over UTF-8, the encoding the apps sign. On 0.9.17 a
+dispute statement (or any signed text) with an accented letter (á, ñ, à, ç...) was refused with
+error 1048 although the signature was valid, and a character outside Latin-1 (emoji, «», —) made
+the request fail with an internal error. Plain ASCII actions were not affected.
+
+Rollback: set `ROBLOSATS_TAG=0.9.17` again.
 
 ### Upgrading to 0.9.17
 
