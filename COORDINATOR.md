@@ -344,6 +344,36 @@ Roblosats follows RoboSats releases (see `ROBLOSATS.md` in the source repo). To 
 3. Set `ROBLOSATS_TAG`.
 4. Run `./coordinator.sh <alias> up -d`, **with no order in progress**.
 
+### Upgrading to 0.9.19
+
+Server and apps, **no migrations**: an order in progress survives the update (still, update
+with no order between "bond locked" and "finished" if you can, as always).
+
+1. In `robosats.env` set `REWARDS_TIMEOUT_SECONDS = 20` (it was 30) and, optionally,
+   `REWARD_RECONCILE_AFTER_SECONDS = 300` (the default).
+2. Take the new `compose/docker-compose.yml` (gunicorn now runs with `--timeout 90`). If you
+   override the `robosats` service's `command`, add `--timeout 90` to it.
+3. Rebuild from tag `v0.9.19`:
+   `docker build -f Dockerfile.roblosats --build-arg COMMIT_SHA=$(git rev-parse HEAD) -t roblosats:0.9.19 .`
+4. Set `ROBLOSATS_TAG=0.9.19` in `compose.env` and run `./coordinator.sh <alias> up -d`
+   (this also restarts celery-beat, which runs the new reconcile task).
+
+What changes for coordinators:
+- **Reward withdrawals can no longer get stuck.** gunicorn's default 30 s timeout was the same
+  as the reward payment timeout: a slow payment killed the worker mid-payment and the robot's
+  rewards stayed taken out with the payment unresolved. Now the payment gives up waiting
+  shortly after `REWARDS_TIMEOUT_SECONDS`, gunicorn waits 90 s, and a task every 5 minutes asks
+  your node how any unresolved withdrawal ended: paid → counted as claimed; failed (or never
+  sent and expired) → the rewards go back to the robot through the reward ledger, once. Look
+  for `REWARD WITHDRAWAL RECONCILED` in the celery logs.
+- Malformed order ids and query parameters get a 400 with an error code instead of a 500
+  (API and chat websocket).
+- Dispute statements with the chat attached arrive exactly as written (PGP dash-escaping of
+  lines starting with `-` is undone).
+
+Rollback: set `ROBLOSATS_TAG=0.9.17-1` again (no migrations to undo); a withdrawal the new task
+already settled stays settled.
+
 ### Upgrading to 0.9.17-1
 
 Server only (the apps stay at 0.9.17), **no migrations**: an order in progress survives the update.

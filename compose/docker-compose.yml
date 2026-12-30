@@ -60,7 +60,7 @@ services:
     volumes:
       - ${STATIC}:/usr/src/static
     network_mode: service:tor
-    command: gunicorn --bind :8000 --max-requests 1000 --max-requests-jitter 200 -w ${GUNICORN_WORKERS} robosats.wsgi:application
+    command: gunicorn --bind :8000 --timeout 90 --max-requests 1000 --max-requests-jitter 200 -w ${GUNICORN_WORKERS} robosats.wsgi:application
 
   postgres:
     image: postgres:${POSTGRES_TAG:-14.2-alpine@sha256:2fb5718f2a23dbac9bd1258e886eee90250a5903785e3136d62dd65e19f34982}
