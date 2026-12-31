@@ -344,6 +344,20 @@ Roblosats follows RoboSats releases (see `ROBLOSATS.md` in the source repo). To 
 3. Set `ROBLOSATS_TAG`.
 4. Run `./coordinator.sh <alias> up -d`, **with no order in progress**.
 
+### Relay: raise maxSubsPerConnection to 20 (31 Dec 2026, do it now)
+
+Every coordinator, whatever its version: in your relay's `relay.strfry.conf` set
+`maxSubsPerConnection = 20` (it was 3 in the sample). strfry reloads it by itself, no restart.
+
+Why: in Nostr chat mode the app opens one subscription per robot in the user's garage for its
+messages, plus one for the order book. With 3, a user with three or more robots got the older
+messages but never the new ones (strfry answers "too many concurrent REQs" and that subscription
+stays silent), so in the chat the other side's new messages could simply not arrive. The
+Umbrel (0.9.19.1) and StartOS (0.9.19:1) packages carry the new value.
+
+If the relay config is a single-file bind mount, edit it in place (e.g. `cat new > relay.strfry.conf`):
+`sed -i` writes a new file and the container keeps reading the old one.
+
 ### Upgrading to 0.9.19
 
 Server and apps, **no migrations**: an order in progress survives the update (still, update
